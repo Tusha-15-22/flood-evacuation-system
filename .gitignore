@@ -6,5 +6,7 @@ __pycache__/
 *.gpkg
 *.tif
 pgdata/
+frontend/node_modules/
+frontend/dist/
 .DS_Store
 Thumbs.db

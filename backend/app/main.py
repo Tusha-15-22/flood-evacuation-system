@@ -29,7 +29,12 @@ PASSABLE_EDGES_SQL = (
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-FRONTEND_DIR = BASE_DIR / "frontend" if (BASE_DIR / "frontend").exists() else BASE_DIR.parent / "frontend"
+_DIST_CANDIDATES = [
+    BASE_DIR / "frontend" / "dist",
+    BASE_DIR / "frontend_dist",
+    BASE_DIR.parent / "frontend" / "dist",
+]
+FRONTEND_DIR = next((p for p in _DIST_CANDIDATES if (p / "index.html").exists()), BASE_DIR.parent / "frontend")
 
 app = FastAPI(
     title="Flood Risk and Evacuation Planner API",
@@ -37,7 +42,9 @@ app = FastAPI(
     description="Lightweight PostGIS + pgRouting API for flood risk and safe evacuation routing.",
 )
 
-if FRONTEND_DIR.exists():
+if (FRONTEND_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
+elif FRONTEND_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 

@@ -4,12 +4,12 @@ A lightweight, database-driven spatial web application for flood risk assessment
 
 * **Database:** PostgreSQL + PostGIS + pgRouting (`EPSG:32736` / UTM Zone 36S)
 * **Backend:** FastAPI + `psycopg`
-* **Frontend:** Static HTML/CSS/JS + Leaflet (no Node/React build step)
+* **Frontend:** React + Vite + Leaflet (`frontend/`)
 * **Updated Plan:** See [docs/PROJECT_PLANNER_v1.1.md](docs/PROJECT_PLANNER_v1.1.md)
 
 ---
 
-## Quick Start (Docker Only — No Local Postgres Required)
+## Quick Start (Docker Only — No Local Postgres/Node Required)
 
 1. Install **Docker Desktop** on Windows/macOS (or Docker Engine on Linux) and make sure it is running.
 2. Copy `.env.example` to `.env` (already created locally, ignored by Git):
@@ -25,7 +25,19 @@ A lightweight, database-driven spatial web application for flood risk assessment
    * **Interactive API Docs (Swagger):** http://localhost:8000/docs
    * **Health Check:** http://localhost:8000/api/health
 
-> The database automatically initializes PostGIS, pgRouting, GiST indexes, topology (`pgr_createTopology`), and a small **Zomba sample dataset** on first startup so you can test risk queries, detour routing around flooded roads, incident reporting, and admin controls immediately.
+> The database automatically initializes PostGIS, pgRouting, GiST indexes, topology (`pgr_createTopology`), and a small **Zomba sample dataset** on first startup. The API container builds the React + Vite frontend automatically.
+
+---
+
+## Frontend Development (React + Vite Hot Reload)
+
+For Day 2+ frontend development with instant hot reload while Docker runs the backend + PostGIS:
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open **http://localhost:5173** — Vite automatically proxies `/api/*` requests to `http://127.0.0.1:8000`.
 
 ---
 

@@ -19,7 +19,9 @@ services:
       retries: 15
 
   api:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: flood_planner_api
     restart: unless-stopped
     depends_on:
