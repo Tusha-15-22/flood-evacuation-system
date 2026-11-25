@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.gpkg
+*.tif
+pgdata/
+.DS_Store
+Thumbs.db

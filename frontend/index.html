@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zomba Flood Risk &amp; Evacuation Planner</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <header class="brand">
+        <h1>Flood Risk &amp; Evacuation</h1>
+        <p class="subtitle">Zomba District Spatial Prototype</p>
+      </header>
+
+      <div class="disclaimer">
+        Decision-support prototype only. Always follow official DODMA / district warnings.
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="evacuate">Check &amp; Route</button>
+        <button class="tab-btn" data-tab="report">Report</button>
+        <button class="tab-btn" data-tab="admin">Admin</button>
+      </nav>
+
+      <!-- TAB 1: CHECK RISK & FIND SHELTER -->
+      <section id="tab-evacuate" class="tab-panel active">
+        <p class="hint">
+          Click anywhere on the map, use GPS, or pick a settlement to check flood risk and find the nearest safe shelter.
+        </p>
+
+        <div class="btn-row">
+          <button id="btn-gps" class="btn primary">Use My GPS</button>
+          <button id="btn-clear-route" class="btn secondary">Clear</button>
+        </div>
+
+        <label class="field-label" for="settlement-select">Jump to settlement</label>
+        <select id="settlement-select" class="input">
+          <option value="">-- Select a settlement --</option>
+        </select>
+
+        <div id="evacuate-result" class="card hidden"></div>
+
+        <details class="layers-box" open>
+          <summary>Map Layers &amp; Legend</summary>
+          <label><input type="checkbox" id="toggle-flood" checked /> <span class="swatch flood"></span> Flood-prone zones</label>
+          <label><input type="checkbox" id="toggle-rivers" checked /> <span class="swatch river"></span> Rivers</label>
+          <label><input type="checkbox" id="toggle-blocked" checked /> <span class="swatch blocked"></span> Flooded / blocked roads</label>
+          <label><input type="checkbox" id="toggle-shelters" checked /> <span class="swatch shelter-safe"></span> Shelters (green=safe/open, grey=closed, red=unsafe)</label>
+          <label><input type="checkbox" id="toggle-settlements" checked /> <span class="swatch settlement"></span> Settlements (colored by risk)</label>
+          <label><input type="checkbox" id="toggle-incidents" checked /> <span class="swatch incident"></span> Active incidents</label>
+        </details>
+
+        <div id="stats-box" class="card">
+          <h3>District Summary</h3>
+          <div id="stats-content" class="muted">Loading stats...</div>
+        </div>
+      </section>
+
+      <!-- TAB 2: REPORT INCIDENT -->
+      <section id="tab-report" class="tab-panel">
+        <p class="hint">
+          Click on the map to place the incident pin, then describe what happened.
+        </p>
+
+        <form id="incident-form" class="stack">
+          <label class="field-label">Selected Coordinates</label>
+          <div id="incident-coords" class="coords-pill">Click map to pick location</div>
+
+          <label class="field-label" for="incident-type">Incident Type</label>
+          <select id="incident-type" class="input">
+            <option value="flooded_road">Flooded Road</option>
+            <option value="damaged_bridge">Damaged Bridge</option>
+            <option value="person_needing_help">Person Needing Help</option>
+          </select>
+
+          <label class="field-label" for="incident-desc">Description</label>
+          <textarea id="incident-desc" class="input" rows="3" placeholder="e.g. Culvert overflow blocking road"></textarea>
+
+          <button type="submit" class="btn primary">Submit Incident Report</button>
+          <div id="incident-feedback" class="feedback"></div>
+        </form>
+      </section>
+
+      <!-- TAB 3: ADMIN -->
+      <section id="tab-admin" class="tab-panel">
+        <label class="field-label" for="admin-key">Admin Passcode</label>
+        <div class="btn-row">
+          <input id="admin-key" type="password" class="input" placeholder="Enter admin passcode (see .env)" autocomplete="off" />
+          <button id="btn-admin-load" class="btn secondary">Refresh</button>
+        </div>
+
+        <div class="card">
+          <h3>Add Shelter (click map to set pin)</h3>
+          <form id="shelter-form" class="stack">
+            <div id="shelter-coords" class="coords-pill">Click map to pick shelter location</div>
+            <input id="shelter-name" class="input" placeholder="Shelter name" required />
+            <select id="shelter-type" class="input">
+              <option value="school">School</option>
+              <option value="community_hall">Community Hall</option>
+              <option value="health_centre">Health Centre</option>
+              <option value="church">Church / Hall</option>
+            </select>
+            <button type="submit" class="btn primary">Add Shelter</button>
+            <div id="shelter-feedback" class="feedback"></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Manage Incidents</h3>
+          <div id="admin-incidents" class="admin-list muted">Click Refresh to load.</div>
+        </div>
+
+        <div class="card">
+          <h3>Manage Shelters</h3>
+          <div id="admin-shelters" class="admin-list muted">Click Refresh to load.</div>
+        </div>
+      </section>
+    </aside>
+
+    <main id="map" aria-label="Interactive flood risk map"></main>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
