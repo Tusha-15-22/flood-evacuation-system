@@ -2,6 +2,8 @@
 -- shelters, and settlements from QGIS (EPSG:32736).
 BEGIN;
 
+SET LOCAL search_path TO public, extensions;
+
 UPDATE roads SET
     length_m = ST_Length(geom),
     is_flooded = EXISTS (

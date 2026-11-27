@@ -9,7 +9,35 @@ A lightweight, database-driven spatial web application for flood risk assessment
 
 ---
 
-## Quick Start (Docker Only — No Local Postgres/Node Required)
+## Option 1: Quick Start Without Docker (Supabase + Python + Vite) — Recommended for Teams
+
+1. **Create a Supabase Project** (one shared project for the team):
+   * Open **SQL Editor** in Supabase and run [db/supabase_init.sql](db/supabase_init.sql) (enables `postgis` + `pgrouting`, creates all 6 tables, and seeds the Zomba sample dataset).
+   * In Supabase **Connect**, select **Session pooler** (port `5432`, IPv4-compatible) and copy the connection URI.
+2. **Configure `.env`** in the repository root:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Uncomment `DATABASE_URL=...` and paste your Supabase Session Pooler URI (append `?sslmode=require`).
+3. **Run the Backend (FastAPI):**
+   ```powershell
+   cd backend
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --port 8000
+   ```
+4. **Run the Frontend (React + Vite) in a second terminal:**
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open **http://localhost:5173** (Vite proxies `/api/*` to `http://127.0.0.1:8000`).
+
+---
+
+## Option 2: Quick Start With Docker (All-in-One)
 
 1. Install **Docker Desktop** on Windows/macOS (or Docker Engine on Linux) and make sure it is running.
 2. Copy `.env.example` to `.env` (already created locally, ignored by Git):

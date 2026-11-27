@@ -75,10 +75,23 @@ export default function MapView({
     });
 
     L.geoJSON(layersData.flood_zones, {
-      style: { color: "#dc2626", weight: 2, fillColor: "#ef4444", fillOpacity: 0.28 },
+      style: (f) => {
+        const isHigh = f.properties.risk_level === "high";
+        return {
+          color:       isHigh ? "#b91c1c" : "#b45309",
+          weight:      2,
+          fillColor:   isHigh ? "#ef4444" : "#fb923c",
+          fillOpacity: isHigh ? 0.32 : 0.22,
+          dashArray:   isHigh ? null : "6, 4",
+        };
+      },
       onEachFeature: (f, layer) => {
+        const p = f.properties;
+        const riskLabel = p.risk_level === "high" ? "🔴 HIGH" : "🟠 MEDIUM";
         layer.bindPopup(
-          `<b>Flood Zone</b><br>Risk: ${escapeHtml(f.properties.risk_level)}<br>Source: ${escapeHtml(f.properties.source)}`
+          `<b>Flood Zone — ${riskLabel}</b><br>` +
+          `<small>${escapeHtml(p.source)}</small><br><br>` +
+          `<i>Click anywhere to evaluate your evacuation risk</i>`
         );
       },
     }).addTo(groups.flood);
