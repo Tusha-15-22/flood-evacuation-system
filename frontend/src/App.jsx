@@ -12,6 +12,7 @@ import MapView from "./components/MapView.jsx";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("evacuate");
+  const [panelOpen, setPanelOpen] = useState(true);
 
   const [layersData, setLayersData] = useState(null);
   const [stats, setStats] = useState(null);
@@ -138,6 +139,7 @@ export default function App() {
 
   function handleTabChange(nextTab) {
     setActiveTab(nextTab);
+    setPanelOpen(true);
     if (nextTab === "evacuate") {
       setIncidentPin(null);
       setShelterPin(null);
@@ -153,68 +155,76 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <div className="topbar">
         <SidebarHeader
           activeTab={activeTab}
           onTabChange={handleTabChange}
           backendOffline={backendOffline}
+          panelOpen={panelOpen}
+          onTogglePanel={() => setPanelOpen((open) => !open)}
         />
+      </div>
 
-        <div className="sidebar-scroll">
-          {activeTab === "evacuate" && (
-            <EvacuateTab
-              settlements={settlements}
-              selectedSettlement={selectedSettlement}
-              onSelectSettlement={handleSelectSettlement}
-              onUseGps={handleUseGps}
-              gpsLoading={gpsLoading}
-              onClearRoute={handleClearRoute}
-              hasActiveSelection={Boolean(selectedPoint || evacResult || evacError)}
-              evacLoading={evacLoading}
-              evacError={evacError}
-              evacResult={evacResult}
-              visibleLayers={visibleLayers}
-              onToggleLayer={handleToggleLayer}
-              stats={stats}
-              statsError={statsError}
-            />
-          )}
+      <div className="workspace-body">
+        {panelOpen && (
+          <aside className="sidebar">
+            <div className="sidebar-scroll">
+              {activeTab === "evacuate" && (
+                <EvacuateTab
+                  settlements={settlements}
+                  selectedSettlement={selectedSettlement}
+                  onSelectSettlement={handleSelectSettlement}
+                  onUseGps={handleUseGps}
+                  gpsLoading={gpsLoading}
+                  onClearRoute={handleClearRoute}
+                  hasActiveSelection={Boolean(selectedPoint || evacResult || evacError)}
+                  evacLoading={evacLoading}
+                  evacError={evacError}
+                  evacResult={evacResult}
+                  visibleLayers={visibleLayers}
+                  onToggleLayer={handleToggleLayer}
+                  stats={stats}
+                  statsError={statsError}
+                />
+              )}
 
-          {activeTab === "report" && (
-            <ReportTab
-              pickedCoords={incidentPin}
-              onPickGpsCoords={(coords) => {
-                setIncidentPin(coords);
-                setFocusCoords({ ...coords, ts: Date.now() });
-              }}
-              onClearPickedCoords={() => setIncidentPin(null)}
-              onSubmitted={refreshOperationalData}
-            />
-          )}
+              {activeTab === "report" && (
+                <ReportTab
+                  pickedCoords={incidentPin}
+                  onPickGpsCoords={(coords) => {
+                    setIncidentPin(coords);
+                    setFocusCoords({ ...coords, ts: Date.now() });
+                  }}
+                  onClearPickedCoords={() => setIncidentPin(null)}
+                  onSubmitted={refreshOperationalData}
+                />
+              )}
 
-          {activeTab === "admin" && (
-            <AdminTab
-              shelters={shelters}
-              pickedCoords={shelterPin}
-              onClearPickedCoords={() => setShelterPin(null)}
-              onDataChanged={refreshOperationalData}
-            />
-          )}
-        </div>
-      </aside>
+              {activeTab === "admin" && (
+                <AdminTab
+                  shelters={shelters}
+                  pickedCoords={shelterPin}
+                  onClearPickedCoords={() => setShelterPin(null)}
+                  onDataChanged={refreshOperationalData}
+                />
+              )}
+            </div>
+          </aside>
+        )}
 
-      <main className="map-pane">
-        <MapView
-          activeTab={activeTab}
-          layersData={layersData}
-          visibleLayers={visibleLayers}
-          selectedPoint={selectedPoint}
-          evacResult={evacResult}
-          tempPin={activeTempPin}
-          onMapClick={handleMapClick}
-          focusCoords={focusCoords}
-        />
-      </main>
+        <main className="map-pane">
+          <MapView
+            activeTab={activeTab}
+            layersData={layersData}
+            visibleLayers={visibleLayers}
+            selectedPoint={selectedPoint}
+            evacResult={evacResult}
+            tempPin={activeTempPin}
+            onMapClick={handleMapClick}
+            focusCoords={focusCoords}
+          />
+        </main>
+      </div>
     </div>
   );
 }

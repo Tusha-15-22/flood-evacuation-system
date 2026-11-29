@@ -58,7 +58,15 @@ export default function MapView({
     mapRef.current = map;
     groupsRef.current = groups;
 
+    const resizeObserver = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    if (containerRef.current) {
+      resizeObserver.observe(containerRef.current);
+    }
+
     return () => {
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       groupsRef.current = null;

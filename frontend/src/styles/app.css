@@ -40,29 +40,68 @@ textarea:focus-visible {
 
 .app-shell {
   display: flex;
+  flex-direction: column;
   height: 100vh;
   width: 100vw;
+  overflow: hidden;
+}
+
+.topbar {
+  width: 100%;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  z-index: 510;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.sidebar-top {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #ffffff;
+}
+
+.topbar-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.panel-toggle-btn {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.workspace-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   overflow: hidden;
 }
 
 .sidebar {
   width: 390px;
   max-width: 100%;
+  height: 100%;
   background: var(--panel);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   z-index: 500;
   box-shadow: var(--shadow-sm);
-}
-
-.sidebar-top {
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: #ffffff;
+  flex-shrink: 0;
 }
 
 .sidebar-scroll {
@@ -107,9 +146,10 @@ textarea:focus-visible {
   color: #92400e;
   border: 1px solid #fde68a;
   border-radius: 7px;
-  padding: 6px 9px;
-  font-size: 0.74rem;
-  line-height: 1.35;
+  padding: 5px 9px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  max-width: 420px;
 }
 
 .banner-error {
@@ -123,9 +163,9 @@ textarea:focus-visible {
 }
 
 .tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px;
   background: var(--bg);
   padding: 4px;
   border-radius: 9px;
@@ -136,7 +176,7 @@ textarea:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 7px 6px;
+  padding: 6px 11px;
   border: none;
   background: transparent;
   color: var(--muted);
@@ -144,6 +184,7 @@ textarea:focus-visible {
   cursor: pointer;
   font-weight: 600;
   font-size: 0.8rem;
+  white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
@@ -746,6 +787,8 @@ textarea:focus-visible {
 /* Map Area */
 .map-pane {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   position: relative;
   height: 100%;
 }
@@ -818,19 +861,30 @@ textarea:focus-visible {
 }
 
 @media (max-width: 768px) {
-  .app-shell {
+  .workspace-body {
     flex-direction: column-reverse;
   }
 
   .sidebar {
     width: 100%;
-    height: 50vh;
+    height: 48vh;
     border-right: none;
     border-top: 1px solid var(--border);
   }
 
   .map-pane {
-    height: 50vh;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .tabs {
+    flex: 1;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .map-mode-banner {
