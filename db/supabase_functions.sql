@@ -250,15 +250,22 @@ BEGIN
     SELECT sid, sname, stype, slon, slat, vid, shel_snap, 0::float8 AS route_cost
     FROM candidates WHERE vid = v_start_id
   ),
+  target_vids AS (
+    SELECT array_agg(DISTINCT vid) AS vids
+    FROM candidates
+    WHERE vid != v_start_id
+    HAVING count(DISTINCT vid) > 0
+  ),
   routed AS (
     SELECT c.sid, c.sname, c.stype, c.slon, c.slat, c.vid, c.shel_snap, dj.agg_cost AS route_cost
-    FROM candidates c
-    JOIN pgr_dijkstra(
+    FROM target_vids tv
+    CROSS JOIN LATERAL pgr_dijkstra(
       c_passable,
       v_start_id,
-      COALESCE((SELECT array_agg(DISTINCT vid) FROM candidates WHERE vid != v_start_id), ARRAY[]::bigint[]),
+      tv.vids,
       directed := false
-    ) dj ON dj.end_vid = c.vid AND dj.edge = -1
+    ) dj
+    JOIN candidates c ON c.vid = dj.end_vid AND dj.edge = -1
   ),
   best AS (
     SELECT * FROM (
