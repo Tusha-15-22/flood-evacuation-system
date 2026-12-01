@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Lock,
+  Unlock,
   Eye,
   EyeOff,
   RefreshCw,
@@ -29,7 +30,10 @@ export default function AdminTab({
   onDataChanged,
 }) {
   const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem(STORAGE_KEY) || "");
+  const [verifiedKey, setVerifiedKey] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState(null);
 
   const [incidents, setIncidents] = useState([]);
   const [incidentFilter, setIncidentFilter] = useState("all");
@@ -42,47 +46,147 @@ export default function AdminTab({
   const [shelterBusy, setShelterBusy] = useState(false);
   const [shelterFeedback, setShelterFeedback] = useState(null);
 
+  const isUnlocked = Boolean(verifiedKey);
+  const onClearPickedCoordsRef = useRef(onClearPickedCoords);
+  onClearPickedCoordsRef.current = onClearPickedCoords;
+
+  const lockDashboard = useCallback(
+    (message = null, keepTypedKey = false) => {
+      sessionStorage.removeItem(STORAGE_KEY);
+      setVerifiedKey("");
+      setIncidents([]);
+      setListError(null);
+      setShelterFeedback(null);
+      setAuthError(message);
+      if (!keepTypedKey) {
+        setAdminKey("");
+      }
+      onClearPickedCoordsRef.current?.();
+    },
+    []
+  );
+
   function handleKeyChange(value) {
     setAdminKey(value);
-    if (value) {
-      sessionStorage.setItem(STORAGE_KEY, value);
-    } else {
-      sessionStorage.removeItem(STORAGE_KEY);
+    setAuthError(null);
+    if (!value.trim()) {
+      lockDashboard(null, false);
+      return;
+    }
+    if (verifiedKey && value.trim() !== verifiedKey) {
+      lockDashboard(null, true);
     }
   }
 
-  async function loadIncidentsList() {
+  async function verifyAndLoadIncidents(candidateKey, { isStored = false } = {}) {
+    const trimmed = candidateKey.trim();
+    if (!trimmed) {
+      setAuthError("Enter the admin passcode first.");
+      return false;
+    }
+
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const data = await fetchIncidents(trimmed);
+      sessionStorage.setItem(STORAGE_KEY, trimmed);
+      setAdminKey(trimmed);
+      setVerifiedKey(trimmed);
+      setIncidents(Array.isArray(data) ? data : []);
+      setListError(null);
+      return true;
+    } catch (err) {
+      const message =
+        err.status === 401
+          ? isStored
+            ? "Saved admin passcode is invalid or expired. Please enter the passcode again."
+            : "Invalid admin passcode. Please try again."
+          : err.message;
+      lockDashboard(message, !isStored);
+      return false;
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const savedKey = (sessionStorage.getItem(STORAGE_KEY) || "").trim();
+    if (!savedKey) return;
+
+    let cancelled = false;
+    setAuthBusy(true);
+    setAuthError(null);
+    fetchIncidents(savedKey)
+      .then((data) => {
+        if (cancelled) return;
+        setAdminKey(savedKey);
+        setVerifiedKey(savedKey);
+        setIncidents(Array.isArray(data) ? data : []);
+        setListError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message =
+          err.status === 401
+            ? "Saved admin passcode is invalid or expired. Please enter the passcode again."
+            : err.message;
+        lockDashboard(message, false);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthBusy(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lockDashboard]);
+
+  async function loadIncidentsList(activeKey = verifiedKey) {
+    if (!activeKey) return;
     setLoadingLists(true);
     setListError(null);
     try {
-      const data = await fetchIncidents();
-      setIncidents(data);
+      const data = await fetchIncidents(activeKey);
+      setIncidents(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (err.status === 401) {
+        lockDashboard("Admin passcode is invalid or expired. Please unlock again.");
+        return;
+      }
       setListError(err.message);
     } finally {
       setLoadingLists(false);
     }
   }
 
-  useEffect(() => {
-    loadIncidentsList();
-  }, []);
+  async function handleUnlock(e) {
+    e.preventDefault();
+    await verifyAndLoadIncidents(adminKey, { isStored: false });
+  }
+
+  function handleLock() {
+    lockDashboard(null, false);
+  }
 
   async function handleRefresh() {
-    await Promise.all([loadIncidentsList(), onDataChanged()]);
+    await Promise.all([loadIncidentsList(verifiedKey), onDataChanged()]);
   }
 
   async function handleIncidentAction(id, status) {
-    if (!adminKey.trim()) {
-      setListError("Enter the admin passcode first.");
+    if (!verifiedKey) {
+      lockDashboard("Unlock the admin dashboard first.");
       return;
     }
     setBusyId(`inc-${id}`);
     setListError(null);
     try {
-      await updateIncidentStatus(id, status, adminKey);
+      await updateIncidentStatus(id, status, verifiedKey);
       await handleRefresh();
     } catch (err) {
+      if (err.status === 401) {
+        lockDashboard("Admin passcode is invalid or expired. Please unlock again.");
+        return;
+      }
       setListError(`Admin action failed: ${err.message}`);
     } finally {
       setBusyId(null);
@@ -90,16 +194,20 @@ export default function AdminTab({
   }
 
   async function handleToggleShelter(shelter) {
-    if (!adminKey.trim()) {
-      setListError("Enter the admin passcode first.");
+    if (!verifiedKey) {
+      lockDashboard("Unlock the admin dashboard first.");
       return;
     }
     setBusyId(`sh-${shelter.id}`);
     setListError(null);
     try {
-      await updateShelter(shelter.id, { is_open: !shelter.is_open }, adminKey);
+      await updateShelter(shelter.id, { is_open: !shelter.is_open }, verifiedKey);
       await handleRefresh();
     } catch (err) {
+      if (err.status === 401) {
+        lockDashboard("Admin passcode is invalid or expired. Please unlock again.");
+        return;
+      }
       setListError(`Shelter update failed: ${err.message}`);
     } finally {
       setBusyId(null);
@@ -107,8 +215,8 @@ export default function AdminTab({
   }
 
   async function handleDeleteShelter(shelter) {
-    if (!adminKey.trim()) {
-      setListError("Enter the admin passcode first.");
+    if (!verifiedKey) {
+      lockDashboard("Unlock the admin dashboard first.");
       return;
     }
     if (!window.confirm(`Delete shelter "${shelter.name}"?`)) return;
@@ -116,9 +224,13 @@ export default function AdminTab({
     setBusyId(`sh-${shelter.id}`);
     setListError(null);
     try {
-      await deleteShelter(shelter.id, adminKey);
+      await deleteShelter(shelter.id, verifiedKey);
       await handleRefresh();
     } catch (err) {
+      if (err.status === 401) {
+        lockDashboard("Admin passcode is invalid or expired. Please unlock again.");
+        return;
+      }
       setListError(`Delete failed: ${err.message}`);
     } finally {
       setBusyId(null);
@@ -127,8 +239,8 @@ export default function AdminTab({
 
   async function handleAddShelter(e) {
     e.preventDefault();
-    if (!adminKey.trim()) {
-      setShelterFeedback({ ok: false, text: "Enter the admin passcode above first." });
+    if (!verifiedKey) {
+      lockDashboard("Unlock the admin dashboard first.");
       return;
     }
     if (!pickedCoords) {
@@ -147,18 +259,26 @@ export default function AdminTab({
           lon: pickedCoords.lon,
           is_open: true,
         },
-        adminKey
+        verifiedKey
       );
       setShelterName("");
       onClearPickedCoords();
+      const isVerified = created.verification_status === "verified";
+      const verificationLabel = created.verification_status || "unverified";
       setShelterFeedback({
         ok: true,
-        text: created.is_safe
-          ? `Added "${created.name}" (verified outside flood zones).`
-          : `Added "${created.name}", marked UNSAFE (inside a flood zone).`,
+        text: isVerified
+          ? created.is_safe === true
+            ? `Added "${created.name}" (verification status: ${verificationLabel}; safe).`
+            : `Added "${created.name}" (verification status: ${verificationLabel}; marked unsafe).`
+          : `Added "${created.name}" (verification status: ${verificationLabel}; not marked safe until independently verified).`,
       });
       await handleRefresh();
     } catch (err) {
+      if (err.status === 401) {
+        lockDashboard("Admin passcode is invalid or expired. Please unlock again.");
+        return;
+      }
       setShelterFeedback({ ok: false, text: `Failed to add shelter: ${err.message}` });
     } finally {
       setShelterBusy(false);
@@ -171,9 +291,9 @@ export default function AdminTab({
 
   return (
     <div className="tab-content" role="tabpanel">
-      <div className="field-group">
+      <form className="field-group" onSubmit={handleUnlock}>
         <label className="field-label" htmlFor="admin-key">
-          <Lock size={12} /> Admin Passcode
+          {isUnlocked ? <Unlock size={12} /> : <Lock size={12} />} Admin Passcode
         </label>
         <div className="btn-row">
           <div className="input-with-icon">
@@ -195,198 +315,253 @@ export default function AdminTab({
               {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
           </div>
-          <button
-            type="button"
-            className="btn secondary"
-            onClick={handleRefresh}
-            disabled={loadingLists}
-          >
-            <RefreshCw size={14} className={loadingLists ? "spin" : ""} />
-            <span>Refresh</span>
-          </button>
+          {!isUnlocked ? (
+            <button
+              type="submit"
+              className="btn primary"
+              style={{ flex: "0 0 auto" }}
+              disabled={authBusy}
+            >
+              {authBusy ? (
+                <>
+                  <Loader2 size={14} className="spin" />
+                  <span>Verifying...</span>
+                </>
+              ) : (
+                <>
+                  <Unlock size={14} />
+                  <span>Unlock</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={handleRefresh}
+                disabled={loadingLists}
+              >
+                <RefreshCw size={14} className={loadingLists ? "spin" : ""} />
+                <span>Refresh</span>
+              </button>
+              <button type="button" className="btn secondary" onClick={handleLock}>
+                <Lock size={14} />
+                <span>Lock</span>
+              </button>
+            </>
+          )}
         </div>
-      </div>
+      </form>
 
-      {listError && (
+      {authError && (
         <div className="feedback-banner err" role="alert">
           <AlertCircle size={15} />
-          <span>{listError}</span>
+          <span>{authError}</span>
         </div>
       )}
 
-      <div className="card">
-        <h3 className="card-heading">Add Shelter (click map to set pin)</h3>
-        <form className="stack" onSubmit={handleAddShelter}>
-          <div className={`coords-pill ${pickedCoords ? "picked" : ""}`}>
-            <MapPin size={14} />
-            <span>
-              {pickedCoords
-                ? `${pickedCoords.lat.toFixed(5)}, ${pickedCoords.lon.toFixed(5)}`
-                : "Click map to pick shelter location"}
-            </span>
-          </div>
-
-          <input
-            className="input"
-            placeholder="Shelter name (e.g. Zomba Secondary Hall)"
-            value={shelterName}
-            onChange={(e) => setShelterName(e.target.value)}
-            minLength={2}
-            maxLength={120}
-            required
-          />
-
-          <select
-            className="input"
-            value={shelterType}
-            onChange={(e) => setShelterType(e.target.value)}
-          >
-            {Object.entries(SHELTER_TYPE_LABELS).map(([val, label]) => (
-              <option key={val} value={val}>
-                {label}
-              </option>
-            ))}
-          </select>
-
-          <button type="submit" className="btn primary" disabled={shelterBusy}>
-            {shelterBusy ? (
-              <>
-                <Loader2 size={15} className="spin" />
-                <span>Adding Shelter...</span>
-              </>
-            ) : (
-              <>
-                <Plus size={15} />
-                <span>Add Shelter</span>
-              </>
-            )}
-          </button>
-
-          {shelterFeedback && (
-            <div className={`feedback-banner ${shelterFeedback.ok ? "ok" : "err"}`} role="status">
-              {shelterFeedback.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-              <span>{shelterFeedback.text}</span>
+      {!isUnlocked ? (
+        <div className="card">
+          <h3 className="card-heading">Administrator Access Locked</h3>
+          <p className="muted">
+            Enter the district admin passcode and click Unlock to review incident reports and manage shelters.
+          </p>
+        </div>
+      ) : (
+        <>
+          {listError && (
+            <div className="feedback-banner err" role="alert">
+              <AlertCircle size={15} />
+              <span>{listError}</span>
             </div>
           )}
-        </form>
-      </div>
 
-      <div className="card">
-        <div className="card-header-row">
-          <h3 className="card-heading">Incidents ({filteredIncidents.length})</h3>
-          <div className="pill-filter" role="group" aria-label="Filter incidents">
-            {["all", "reported", "confirmed"].map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={`pill-btn ${incidentFilter === f ? "active" : ""}`}
-                onClick={() => setIncidentFilter(f)}
+          <div className="card">
+            <h3 className="card-heading">Add Shelter (click map to set pin)</h3>
+            <form className="stack" onSubmit={handleAddShelter}>
+              <div className={`coords-pill ${pickedCoords ? "picked" : ""}`}>
+                <MapPin size={14} />
+                <span>
+                  {pickedCoords
+                    ? `${pickedCoords.lat.toFixed(5)}, ${pickedCoords.lon.toFixed(5)}`
+                    : "Click map to pick shelter location"}
+                </span>
+              </div>
+
+              <input
+                className="input"
+                placeholder="Shelter name (e.g. Zomba Secondary Hall)"
+                value={shelterName}
+                onChange={(e) => setShelterName(e.target.value)}
+                minLength={2}
+                maxLength={120}
+                required
+              />
+
+              <select
+                className="input"
+                value={shelterType}
+                onChange={(e) => setShelterType(e.target.value)}
               >
-                {f}
+                {Object.entries(SHELTER_TYPE_LABELS).map(([val, label]) => (
+                  <option key={val} value={val}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+
+              <button type="submit" className="btn primary" disabled={shelterBusy}>
+                {shelterBusy ? (
+                  <>
+                    <Loader2 size={15} className="spin" />
+                    <span>Adding Shelter...</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus size={15} />
+                    <span>Add Shelter</span>
+                  </>
+                )}
               </button>
-            ))}
+
+              {shelterFeedback && (
+                <div className={`feedback-banner ${shelterFeedback.ok ? "ok" : "err"}`} role="status">
+                  {shelterFeedback.ok ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                  <span>{shelterFeedback.text}</span>
+                </div>
+              )}
+            </form>
           </div>
-        </div>
 
-        <div className="admin-list">
-          {filteredIncidents.length === 0 ? (
-            <p className="muted">No incidents matching filter.</p>
-          ) : (
-            filteredIncidents.map((inc) => {
-              const isBusy = busyId === `inc-${inc.id}`;
-              return (
-                <div key={inc.id} className="admin-item">
-                  <div className="admin-item-head">
-                    <strong>
-                      #{inc.id} {INCIDENT_TYPE_LABELS[inc.type] || inc.type}
-                    </strong>
-                    <span className={`status-tag status-${inc.status}`}>{inc.status}</span>
-                  </div>
-                  <p className="admin-desc">{inc.description || "No description provided."}</p>
-                  <div className="btn-row">
-                    {inc.status !== "confirmed" && (
-                      <button
-                        type="button"
-                        className="btn small secondary"
-                        disabled={isBusy}
-                        onClick={() => handleIncidentAction(inc.id, "confirmed")}
-                      >
-                        Confirm
-                      </button>
-                    )}
-                    {inc.status !== "resolved" && (
-                      <button
-                        type="button"
-                        className="btn small secondary"
-                        disabled={isBusy}
-                        onClick={() => handleIncidentAction(inc.id, "resolved")}
-                      >
-                        Resolve
-                      </button>
-                    )}
-                    {inc.status !== "rejected" && (
-                      <button
-                        type="button"
-                        className="btn small danger"
-                        disabled={isBusy}
-                        onClick={() => handleIncidentAction(inc.id, "rejected")}
-                      >
-                        Reject
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+          <div className="card">
+            <div className="card-header-row">
+              <h3 className="card-heading">Incidents ({filteredIncidents.length})</h3>
+              <div className="pill-filter" role="group" aria-label="Filter incidents">
+                {["all", "reported", "confirmed"].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`pill-btn ${incidentFilter === f ? "active" : ""}`}
+                    onClick={() => setIncidentFilter(f)}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-      <div className="card">
-        <h3 className="card-heading">Shelters ({shelters.length})</h3>
-        <div className="admin-list">
-          {shelters.length === 0 ? (
-            <p className="muted">No shelters loaded.</p>
-          ) : (
-            shelters.map((sh) => {
-              const isBusy = busyId === `sh-${sh.id}`;
-              return (
-                <div key={sh.id} className="admin-item">
-                  <div className="admin-item-head">
-                    <strong>{sh.name}</strong>
-                    <span className={`status-tag ${sh.is_safe ? "status-safe" : "status-unsafe"}`}>
-                      {sh.is_safe ? "Safe" : "Unsafe"}
-                    </span>
-                  </div>
-                  <p className="admin-desc">
-                    {SHELTER_TYPE_LABELS[sh.type] || sh.type} ·{" "}
-                    <strong>{sh.is_open ? "Open" : "Closed"}</strong>
-                  </p>
-                  <div className="btn-row">
-                    <button
-                      type="button"
-                      className="btn small secondary"
-                      disabled={isBusy}
-                      onClick={() => handleToggleShelter(sh)}
-                    >
-                      {sh.is_open ? "Close Shelter" : "Open Shelter"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn small danger"
-                      disabled={isBusy}
-                      onClick={() => handleDeleteShelter(sh)}
-                    >
-                      <Trash2 size={12} />
-                      <span>Delete</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
+            <div className="admin-list">
+              {filteredIncidents.length === 0 ? (
+                <p className="muted">No incidents matching filter.</p>
+              ) : (
+                filteredIncidents.map((inc) => {
+                  const isBusy = busyId === `inc-${inc.id}`;
+                  return (
+                    <div key={inc.id} className="admin-item">
+                      <div className="admin-item-head">
+                        <strong>
+                          #{inc.id} {INCIDENT_TYPE_LABELS[inc.type] || inc.type}
+                        </strong>
+                        <span className={`status-tag status-${inc.status}`}>{inc.status}</span>
+                      </div>
+                      <p className="admin-desc">{inc.description || "No description provided."}</p>
+                      <div className="btn-row">
+                        {inc.status !== "confirmed" && (
+                          <button
+                            type="button"
+                            className="btn small secondary"
+                            disabled={isBusy}
+                            onClick={() => handleIncidentAction(inc.id, "confirmed")}
+                          >
+                            Confirm
+                          </button>
+                        )}
+                        {inc.status !== "resolved" && (
+                          <button
+                            type="button"
+                            className="btn small secondary"
+                            disabled={isBusy}
+                            onClick={() => handleIncidentAction(inc.id, "resolved")}
+                          >
+                            Resolve
+                          </button>
+                        )}
+                        {inc.status !== "rejected" && (
+                          <button
+                            type="button"
+                            className="btn small danger"
+                            disabled={isBusy}
+                            onClick={() => handleIncidentAction(inc.id, "rejected")}
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          <div className="card">
+            <h3 className="card-heading">Shelters ({shelters.length})</h3>
+            <div className="admin-list">
+              {shelters.length === 0 ? (
+                <p className="muted">No shelters loaded.</p>
+              ) : (
+                shelters.map((sh) => {
+                  const isBusy = busyId === `sh-${sh.id}`;
+                  const isVerified = sh.verification_status === "verified";
+                  const verificationLabel = sh.verification_status || "unverified";
+                  const safetyTag = !isVerified
+                    ? { cls: "status-reported", label: "Unverified" }
+                    : sh.is_safe === true
+                      ? { cls: "status-safe", label: "Verified Safe" }
+                      : sh.is_safe === false
+                        ? { cls: "status-unsafe", label: "Unsafe" }
+                        : { cls: "status-rejected", label: "Safety Unknown" };
+                  return (
+                    <div key={sh.id} className="admin-item">
+                      <div className="admin-item-head">
+                        <strong>{sh.name}</strong>
+                        <span className={`status-tag ${safetyTag.cls}`}>
+                          {safetyTag.label}
+                        </span>
+                      </div>
+                      <p className="admin-desc">
+                        {SHELTER_TYPE_LABELS[sh.type] || sh.type} ·{" "}
+                        <strong>{sh.is_open ? "Open" : "Closed"}</strong> ·{" "}
+                        <span>Verification: {verificationLabel}</span>
+                      </p>
+                      <div className="btn-row">
+                        <button
+                          type="button"
+                          className="btn small secondary"
+                          disabled={isBusy}
+                          onClick={() => handleToggleShelter(sh)}
+                        >
+                          {sh.is_open ? "Close Shelter" : "Open Shelter"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          disabled={isBusy}
+                          onClick={() => handleDeleteShelter(sh)}
+                        >
+                          <Trash2 size={12} />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

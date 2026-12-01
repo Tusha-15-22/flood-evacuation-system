@@ -17,6 +17,11 @@ export const RISK_META = {
     guidance: "Outside mapped flood zones and >250 m from rivers. Continue following official updates.",
     color: "#16a34a",
   },
+  unknown: {
+    label: "Unknown Flood Risk",
+    guidance: "Available verified flood data is insufficient to determine the flood risk at this location.",
+    color: "#64748b",
+  },
 };
 
 export const LAYER_CONFIG = [
@@ -42,13 +47,13 @@ export const LAYER_CONFIG = [
     key: "shelters",
     label: "Shelters",
     swatchClass: "swatch-shelter",
-    detail: "Green = safe/open, grey = closed, red = unsafe",
+    detail: "Green = verified safe & open, red = verified unsafe, grey = closed or unverified",
   },
   {
     key: "settlements",
     label: "Settlements",
     swatchClass: "swatch-settlement",
-    detail: "Colored by risk (red / amber / green)",
+    detail: "Neutral grey (risk classifications unverified)",
   },
   {
     key: "incidents",
