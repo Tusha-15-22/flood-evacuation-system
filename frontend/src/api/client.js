@@ -46,8 +46,10 @@ export function submitIncident(payload) {
   });
 }
 
-export function fetchIncidents() {
-  return apiRequest("/api/incidents");
+export function fetchIncidents(adminKey) {
+  return apiRequest("/api/incidents", {
+    headers: adminHeaders(adminKey),
+  });
 }
 
 export function updateIncidentStatus(id, status, adminKey) {

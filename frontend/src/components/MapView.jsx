@@ -9,6 +9,17 @@ import {
   escapeHtml,
 } from "../constants/mapConfig.js";
 
+// Presentation-only illustrative polygon in central Zomba; never stored in DB
+// or used by evacuation risk/routing calculations.
+const ILLUSTRATIVE_FLOOD_POLYGON_COORDS = [
+  [-15.3832, 35.3164],
+  [-15.3828, 35.3218],
+  [-15.3858, 35.3238],
+  [-15.3898, 35.3228],
+  [-15.3902, 35.3174],
+  [-15.3872, 35.3162],
+];
+
 export default function MapView({
   activeTab,
   layersData,
@@ -51,6 +62,25 @@ export default function MapView({
       route: L.layerGroup().addTo(map),
     };
 
+    // Standalone presentation-only overlay, kept separate from DB layersData.
+    const illustrativePolygon = L.polygon(ILLUSTRATIVE_FLOOD_POLYGON_COORDS, {
+      color: "#dc2626",
+      weight: 2.5,
+      dashArray: "10, 6",
+      fillColor: "#dc2626",
+      fillOpacity: 0.14,
+      bubblingMouseEvents: true,
+    })
+      .addTo(map)
+      .bindTooltip("Illustrative Flood-Affected Area — Not Verified", {
+        sticky: true,
+      })
+      .bindPopup(
+        "<b>Illustrative Flood-Affected Area — Not Verified</b><br>" +
+        "<small>Presentation-only visual overlay. Not stored in the database or used in risk/route calculations.</small>"
+      );
+    illustrativePolygon.bringToBack();
+
     map.on("click", (e) => {
       clickHandlerRef.current?.(e.latlng.lat, e.latlng.lng);
     });
@@ -84,7 +114,17 @@ export default function MapView({
 
     L.geoJSON(layersData.flood_zones, {
       style: (f) => {
-        const isHigh = f.properties.risk_level === "high";
+        const p = f?.properties || {};
+        if (p.verification_status !== "verified") {
+          return {
+            color:       "#64748b",
+            weight:      2,
+            fillColor:   "#94a3b8",
+            fillOpacity: 0.14,
+            dashArray:   "6, 4",
+          };
+        }
+        const isHigh = p.risk_level === "high";
         return {
           color:       isHigh ? "#b91c1c" : "#b45309",
           weight:      2,
@@ -94,11 +134,18 @@ export default function MapView({
         };
       },
       onEachFeature: (f, layer) => {
-        const p = f.properties;
+        const p = f?.properties || {};
+        const sourceLine = p.source ? `<br><small>${escapeHtml(p.source)}</small>` : "";
+        if (p.verification_status !== "verified") {
+          layer.bindPopup(
+            `<b>Unverified / Draft Flood Extent</b>${sourceLine}<br><br>` +
+            `<i>Click anywhere to evaluate your evacuation risk</i>`
+          );
+          return;
+        }
         const riskLabel = p.risk_level === "high" ? "🔴 HIGH" : "🟠 MEDIUM";
         layer.bindPopup(
-          `<b>Flood Zone — ${riskLabel}</b><br>` +
-          `<small>${escapeHtml(p.source)}</small><br><br>` +
+          `<b>Flood Zone — ${riskLabel}</b>${sourceLine}<br><br>` +
           `<i>Click anywhere to evaluate your evacuation risk</i>`
         );
       },
@@ -125,8 +172,15 @@ export default function MapView({
 
     L.geoJSON(layersData.shelters, {
       pointToLayer: (f, latlng) => {
-        const p = f.properties;
-        const color = !p.is_safe ? "#dc2626" : p.is_open ? "#16a34a" : "#64748b";
+        const p = f?.properties || {};
+        const isVerified = p.verification_status === "verified";
+        const color = !isVerified
+          ? "#94a3b8"
+          : p.is_safe !== true
+            ? "#dc2626"
+            : p.is_open === true
+              ? "#16a34a"
+              : "#64748b";
         return L.circleMarker(latlng, {
           radius: 8,
           color: "#ffffff",
@@ -136,34 +190,54 @@ export default function MapView({
         });
       },
       onEachFeature: (f, layer) => {
-        const p = f.properties;
-        const typeLabel = SHELTER_TYPE_LABELS[p.type] || p.type;
+        const p = f?.properties || {};
+        const isVerified = p.verification_status === "verified";
+        const typeLabel = SHELTER_TYPE_LABELS[p.type] || p.type || "Unknown";
+        const openStatus = p.is_open === true ? "Open" : p.is_open === false ? "Closed" : "Unknown";
+        if (!isVerified) {
+          layer.bindPopup(
+            `<b>${escapeHtml(p.name || "Shelter")}</b><br>` +
+            `Type: ${escapeHtml(typeLabel)}<br>` +
+            `Verification: Unverified<br>` +
+            `Status: ${escapeHtml(openStatus)}`
+          );
+          return;
+        }
+        const safetyText =
+          p.is_safe === true && p.is_open === true
+            ? "Verified Safe (Open)"
+            : p.is_safe === true
+              ? "Verified Outside Flood Zone (Closed)"
+              : p.is_safe === false
+                ? "No (in flood zone)"
+                : "Unknown";
         layer.bindPopup(
-          `<b>${escapeHtml(p.name)}</b><br>Type: ${escapeHtml(typeLabel)}<br>Safe: ${
-            p.is_safe ? "Yes" : "No (in flood zone)"
-          }<br>Status: ${p.is_open ? "Open" : "Closed"}`
+          `<b>${escapeHtml(p.name || "Shelter")}</b><br>` +
+          `Type: ${escapeHtml(typeLabel)}<br>` +
+          `Verification: Verified<br>` +
+          `Safe: ${escapeHtml(safetyText)}<br>` +
+          `Status: ${escapeHtml(openStatus)}`
         );
       },
     }).addTo(groups.shelters);
 
-    const riskColors = { high: "#dc2626", medium: "#d97706", low: "#16a34a" };
     L.geoJSON(layersData.settlements, {
-      pointToLayer: (f, latlng) => {
-        const p = f.properties;
-        return L.circleMarker(latlng, {
+      pointToLayer: (_f, latlng) =>
+        L.circleMarker(latlng, {
           radius: 6,
-          color: "#1e1b4b",
+          color: "#334155",
           weight: 1.5,
-          fillColor: riskColors[p.risk_class] || "#7c3aed",
-          fillOpacity: 0.88,
-        });
-      },
+          fillColor: "#64748b",
+          fillOpacity: 0.85,
+        }),
       onEachFeature: (f, layer) => {
-        const p = f.properties;
+        const p = f?.properties || {};
+        const popLabel =
+          p.population !== null && p.population !== undefined
+            ? Number(p.population).toLocaleString()
+            : "Unknown";
         layer.bindPopup(
-          `<b>${escapeHtml(p.name)}</b><br>Population: ${Number(p.population).toLocaleString()}<br>Risk: ${escapeHtml(
-            p.risk_class.toUpperCase()
-          )}`
+          `<b>${escapeHtml(p.name)}</b><br>Population: ${escapeHtml(popLabel)}<br>Risk status: Unverified`
         );
       },
     }).addTo(groups.settlements);
@@ -178,12 +252,12 @@ export default function MapView({
           fillOpacity: 0.95,
         }),
       onEachFeature: (f, layer) => {
-        const p = f.properties;
-        const typeLabel = INCIDENT_TYPE_LABELS[p.type] || p.type;
+        const p = f?.properties || {};
+        const statusLabel = p.status || "unknown";
+        const typeLabel = INCIDENT_TYPE_LABELS[p.type] || p.type || "Unknown";
+        const createdLine = p.created_at ? `<br><small>${escapeHtml(p.created_at)}</small>` : "";
         layer.bindPopup(
-          `<b>Incident (${escapeHtml(p.status)})</b><br>Type: ${escapeHtml(typeLabel)}<br>${escapeHtml(
-            p.description || "No description"
-          )}<br><small>${escapeHtml(p.created_at)}</small>`
+          `<b>Incident (${escapeHtml(statusLabel)})</b><br>Type: ${escapeHtml(typeLabel)}${createdLine}`
         );
       },
     }).addTo(groups.incidents);

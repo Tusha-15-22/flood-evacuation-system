@@ -10,6 +10,7 @@
   --high: #dc2626;
   --medium: #d97706;
   --low: #16a34a;
+  --unknown: #64748b;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.12);
 }
@@ -417,6 +418,10 @@ textarea:focus-visible {
   border-left-color: var(--low);
 }
 
+.result-card.risk-border-unknown {
+  border-left-color: var(--unknown);
+}
+
 .result-header {
   display: flex;
   align-items: center;
@@ -525,6 +530,27 @@ textarea:focus-visible {
 }
 .badge.low {
   background: var(--low);
+}
+.badge.unknown {
+  background: var(--unknown);
+}
+
+.status-caution {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #92400e;
+}
+
+.status-caution svg {
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .collapse-header {

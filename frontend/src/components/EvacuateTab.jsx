@@ -38,7 +38,15 @@ export default function EvacuateTab({
   const [layersOpen, setLayersOpen] = useState(true);
 
   const riskLevel = evacResult?.risk?.risk_level;
-  const riskInfo = riskLevel ? RISK_META[riskLevel] : null;
+  const displayRiskLevel = riskLevel || "unknown";
+  const riskStyleKey = RISK_META[displayRiskLevel] ? displayRiskLevel : "unknown";
+  const riskInfo = RISK_META[displayRiskLevel] || null;
+  const inFloodZone = evacResult?.risk?.in_flood_zone;
+  const riverDistance = evacResult?.risk?.river_distance_m;
+  const assessmentStatus =
+    evacResult?.assessment_status ?? evacResult?.risk?.assessment_status ?? null;
+  const roadFloodStatus =
+    evacResult?.road_flood_status ?? evacResult?.route?.road_flood_status ?? null;
 
   return (
     <div className="tab-content" role="tabpanel">
@@ -87,7 +95,7 @@ export default function EvacuateTab({
           <option value="">-- Select a settlement --</option>
           {settlements.map((s) => (
             <option key={s.id} value={`${s.lat},${s.lon}`}>
-              {s.name} ({s.risk_class.toUpperCase()})
+              {s.name} (Risk unverified)
             </option>
           ))}
         </select>
@@ -111,10 +119,10 @@ export default function EvacuateTab({
       )}
 
       {!evacLoading && !evacError && evacResult && (
-        <div className={`card result-card risk-border-${riskLevel || "low"}`} aria-live="polite">
+        <div className={`card result-card risk-border-${riskStyleKey}`} aria-live="polite">
           <div className="result-header">
             <span className="result-title">Flood Risk Assessment</span>
-            <span className={`badge ${riskLevel}`}>{riskLevel}</span>
+            <span className={`badge ${riskStyleKey}`}>{displayRiskLevel}</span>
           </div>
 
           {riskInfo && <p className="risk-guidance">{riskInfo.guidance}</p>}
@@ -123,18 +131,43 @@ export default function EvacuateTab({
             <div className="metric-tile">
               <span className="metric-label">Flood Zone</span>
               <strong className="metric-value">
-                {evacResult.risk.in_flood_zone ? "Inside" : "Outside"}
+                {inFloodZone === true
+                  ? "Inside"
+                  : inFloodZone === false
+                    ? "Outside"
+                    : "Unknown"}
               </strong>
             </div>
             <div className="metric-tile">
               <span className="metric-label">Nearest River</span>
               <strong className="metric-value">
-                {evacResult.risk.river_distance_m !== null
-                  ? formatDistance(evacResult.risk.river_distance_m)
+                {riverDistance !== null && riverDistance !== undefined
+                  ? formatDistance(riverDistance)
                   : "N/A"}
               </strong>
             </div>
+            {assessmentStatus && (
+              <div className="metric-tile">
+                <span className="metric-label">Assessment Status</span>
+                <strong className="metric-value">{assessmentStatus}</strong>
+              </div>
+            )}
+            {roadFloodStatus && (
+              <div className="metric-tile">
+                <span className="metric-label">Road Flood Status</span>
+                <strong className="metric-value">{roadFloodStatus}</strong>
+              </div>
+            )}
           </div>
+
+          {assessmentStatus === "partial" && (
+            <div className="status-caution" role="note">
+              <AlertCircle size={15} />
+              <span>
+                This assessment is partial and uses incomplete verified flood-hazard information.
+              </span>
+            </div>
+          )}
 
           {evacResult.route_found && evacResult.route ? (
             <div className="shelter-callout">
@@ -159,6 +192,15 @@ export default function EvacuateTab({
             <div className="route-warning">
               <AlertCircle size={15} />
               <span>{evacResult.message}</span>
+            </div>
+          )}
+
+          {roadFloodStatus === "unknown" && (
+            <div className="status-caution" role="note">
+              <AlertCircle size={15} />
+              <span>
+                Road-level flood conditions have not been verified, so any route shown must not be treated as flood-safe.
+              </span>
             </div>
           )}
         </div>
@@ -207,16 +249,28 @@ export default function EvacuateTab({
         ) : (
           <div className="stack">
             <div className="stats-rows">
-              {stats.risk_by_class.length ? (
-                stats.risk_by_class.map((r) => (
-                  <div key={r.risk_class} className="stats-row">
-                    <span className={`badge ${r.risk_class}`}>{r.risk_class}</span>
-                    <span>
-                      {r.settlement_count} settlement{r.settlement_count === 1 ? "" : "s"} (
-                      {Number(r.population).toLocaleString()} people)
-                    </span>
-                  </div>
-                ))
+              {Array.isArray(stats.risk_by_class) && stats.risk_by_class.length ? (
+                stats.risk_by_class.map((r) => {
+                  const rawRisk = r?.risk_class;
+                  const badgeKey =
+                    rawRisk && ["high", "medium", "low", "unknown"].includes(rawRisk)
+                      ? rawRisk
+                      : "unknown";
+                  const riskLabel = rawRisk || "Unknown";
+                  const popText =
+                    r?.population !== null && r?.population !== undefined
+                      ? `${Number(r.population).toLocaleString()} people`
+                      : "population unknown";
+                  return (
+                    <div key={rawRisk ?? "unknown"} className="stats-row">
+                      <span className={`badge ${badgeKey}`}>{riskLabel}</span>
+                      <span>
+                        {r.settlement_count} settlement{r.settlement_count === 1 ? "" : "s"} (
+                        {popText})
+                      </span>
+                    </div>
+                  );
+                })
               ) : (
                 <span className="muted">No settlement data loaded.</span>
               )}
@@ -226,14 +280,14 @@ export default function EvacuateTab({
               <div>
                 <span className="metric-label">Open Safe Shelters</span>
                 <strong>
-                  {stats.shelters.open_safe_shelters} / {stats.shelters.total_shelters}
+                  {stats.shelters?.open_safe_shelters ?? 0} / {stats.shelters?.total_shelters ?? 0}
                 </strong>
               </div>
               <div>
                 <span className="metric-label">Active Incidents</span>
                 <strong>
-                  {stats.incidents.confirmed_incidents} confirmed ·{" "}
-                  {stats.incidents.pending_incidents} pending
+                  {stats.incidents?.confirmed_incidents ?? 0} confirmed ·{" "}
+                  {stats.incidents?.pending_incidents ?? 0} pending
                 </strong>
               </div>
             </div>
